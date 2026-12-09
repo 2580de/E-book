@@ -1,94 +1,77 @@
 # Bookhub
 
-Bookhub is a responsive discovery platform for books, audiobooks, video books and articles, with personalized interests and synchronized user state.
+Bookhub is a responsive discovery platform for books, audiobooks, video books, and articles. The application is being moved to **Next.js App Router** while preserving the existing catalogue, Supabase/Postgres data direction, and Prisma schema.
 
-## V2 architecture
+## Application architecture
 
 ```text
-Front-end/assets/
-├── index.html
-├── categories.html
-├── search.html
-├── css/
-│   └── style.css                 # shared fluid design system
-└── js/
-    ├── main.js                   # one UI bootstrap entry
-    ├── ui.js                     # navigation, reveal, busy states, a11y helpers
-    ├── sync.js                   # localStorage + cross-tab UI synchronization
-    ├── supabaseClient.js         # browser-safe Supabase client
-    └── app.js                    # data/auth/realtime application layer
-
+app/
+├── layout.tsx             # global metadata and shared CSS
+├── page.tsx               # account, preference onboarding, and discovery UI
+└── globals.css            # responsive dark-denim design system
+lib/
+└── supabase.ts            # browser-safe Supabase client
 Back-end/
-├── db/client.ts                  # Prisma 7 + pg adapter, pooled runtime connection
-└── prisma/
-    └── schema.prisma             # canonical Prisma representation of public tables
-
-prisma.config.ts                  # Prisma CLI uses DIRECT_URL
-vite.config.js                    # Vite root/build configuration
-vercel.json                       # Vercel routing
-.env.example                      # browser-safe + server-only variables
+├── prisma/schema.prisma   # Prisma representation of public application tables
+└── supabase/              # SQL source for policies/functions/migrations
+prisma.config.ts           # Prisma CLI configuration
+next.config.ts             # Next.js configuration
+.env.example               # environment variable names only
 ```
 
-## Synchronization model
+### Data ownership
 
-There are three layers, intentionally separated:
+- **GitHub** stores source code and history.
+- **Vercel** builds and hosts the Next.js application.
+- **Supabase Auth** owns identities and sessions.
+- **Supabase PostgreSQL** is the source of truth for account-owned profiles, catalogue records, and future cross-device library data.
+- **Prisma** is the server-side ORM for PostgreSQL; it is not a second database. Do not import database credentials or server Prisma code into browser components.
+- The current sample catalogue and saved-title preview are demo data. Saved titles currently use browser local storage; account-synced bookmarks and reading progress require dedicated tables and verified Row Level Security policies.
 
-1. **UI state:** `sync.js` persists non-sensitive preferences locally and synchronizes changes between browser tabs with the `storage` event.
-2. **Cloud user state:** `app.js` uses Supabase Auth + Postgres and subscribes to `profiles` through Supabase Realtime, so profile changes can update an open client without a reload.
-3. **Server data access:** Prisma is server-side only. The browser never receives `DATABASE_URL` or `DIRECT_URL`.
+## Local development with Termux
 
-Supabase remains the source of truth for authenticated user data. Prisma is the type-safe server ORM over the same Supabase PostgreSQL database; it does not create a second database.
-
-## Prisma 7 + Supabase PostgreSQL
-
-Prisma ORM 7 uses the `prisma-client` generator and requires a custom generated output path. It also requires a driver adapter for direct relational database connections. This repository uses `@prisma/adapter-pg` and `pg`. See the official Prisma v7 documentation for the generator and adapter model.
-
-The connection split is deliberate:
-
-- `DATABASE_URL` = Supabase transaction pooler / Supavisor connection for the application runtime.
-- `DIRECT_URL` = direct database connection for Prisma CLI introspection and schema operations.
-
-The browser only receives `VITE_SUPABASE_URL` and the public/anon key. Never prefix database passwords or service-role secrets with `VITE_`.
-
-### Sync an existing Supabase schema into Prisma
+Install Node.js 22 or later and Git in Termux, then clone the repository and switch to the feature branch:
 
 ```bash
+pkg update && pkg upgrade -y
+pkg install git nodejs-lts -y
+gh auth login
+gh repo clone 2580de/E-book
+cd E-book
+git switch feat/nextjs-bookhub-foundation
 npm install
-npm run db:pull
-npm run db:generate
-npm run db:validate
-```
-
-After changing the database schema in Supabase, run `npm run db:sync` to pull the live PostgreSQL schema and regenerate Prisma Client.
-
-## Frontend development
-
-```bash
-npm install
+cp .env.example .env.local
 npm run dev
 ```
 
-Vite serves `Front-end/assets` as the project root. The output is written to `dist/` for deployment.
+Open the local address printed by Next.js. In Acode, open the same `E-book` folder; edits saved in Acode are visible to Git in Termux because both operate on the same directory. Do not keep a second independent copy of the project if you expect changes to synchronize.
 
-Create `.env.local` from `.env.example` and set the two `VITE_SUPABASE_*` values. Keep `DATABASE_URL` and `DIRECT_URL` server-side.
+If you prefer Ubuntu through proot, use `proot-distro login ubuntu --shared-home`; the shared Termux home is available inside Ubuntu. Install a compatible Node.js 22+ release there before running `npm install`.
 
-## Database ownership
+## Environment configuration
 
-Supabase Auth owns `auth.users`. Application tables live in `public` and are protected with Row Level Security where user-owned data is exposed to the browser. Prisma models the application tables but does not attempt to manage `auth.users`.
+Set these values in `.env.local` for local development and in Vercel project environment settings for Preview/Production:
 
-For changes involving RLS policies, functions, extensions or other Supabase-specific SQL, update the SQL source in `Back-end/supabase/` and then introspect with Prisma. This avoids hiding PostgreSQL/Supabase security behavior inside ORM-only definitions.
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY` (publishable/anon key only)
 
-## Quality targets
+The Prisma CLI may also require server-only `DATABASE_URL` and `DIRECT_URL`. Never place database passwords, service-role keys, or other secrets in variables prefixed with `NEXT_PUBLIC_`, source control, screenshots, or chat messages.
 
-- Fluid layouts from 320px upward.
-- Shared CSS tokens and reusable UI primitives instead of page-specific styling duplication.
-- Reduced-motion support and visible keyboard focus.
-- Responsive navigation without a framework dependency.
-- Realtime profile synchronization plus cross-tab local-state synchronization.
-- Pooled PostgreSQL connections for server runtime.
-- Prisma schema validation and regeneration after database changes.
-- No database credentials in browser bundles.
+Enable Email authentication in Supabase. To enable Google sign-in, configure the Google provider in Supabase Auth and add the correct deployed origin/callback URLs to Supabase and Google Cloud.
 
-## Deployment
+## Database safety and next implementation steps
 
-Vercel can build the Vite application with `npm run build` and serve `dist/`. Configure the `VITE_SUPABASE_*` variables in the Vercel project. Configure database credentials only where server-side Prisma code actually runs.
+Before enabling persistent user data in production, audit the live Supabase tables and policies. In particular, verify that each user can read/write only their own profile, and that bookmarks, progress, uploads, and activity tables have explicit access policies. Do not run schema migrations against production until the current schema and migration history have been reviewed.
+
+Recommended implementation sequence:
+1. Review current Supabase schema, RLS policies, and Vercel project settings.
+2. Finish and verify Next.js build in a preview deployment.
+3. Confirm authentication, email confirmation, and Google OAuth redirect settings.
+4. Persist preferences through `profiles` after verifying its schema and policies.
+5. Add account-owned bookmarks and reading progress with RLS.
+6. Add book submission/moderation, storage policies, and licensed media providers.
+7. Test account isolation, reload persistence, mobile layout, and production logs.
+
+## Sample catalogue disclaimer
+
+The included catalogue entries and CSS-generated covers are illustrative. This app does not stream licensed full books, audio, or video unless a content provider and the corresponding rights are connected.
