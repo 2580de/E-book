@@ -1,36 +1,65 @@
 # Bookhub
 
-Bookhub is a responsive discovery platform for books, audiobooks, video books, and articles. The application is being moved to **Next.js App Router** while preserving the existing catalogue, Supabase/Postgres data direction, and Prisma schema.
+Bookhub is a responsive discovery platform for books, audiobooks, video books, and articles. It combines the original product requirements with the current **Next.js App Router** implementation and preserves the existing Supabase/Postgres data direction and Prisma schema.
+
+## Product capabilities and frontend routes
+
+| Product requirement | Frontend implementation |
+| --- | --- |
+| Home / discovery feed | `/` — curated discovery, featured catalogue, recommendations and responsive navigation |
+| Account creation and sign in | `/` — email/password and Google OAuth entry points through Supabase Auth |
+| Category and format preferences | `/` onboarding/preferences plus `/categories` topic explorer |
+| Search and filters | `/search` — query by title, author, topic; filter by format/category; sort results |
+| Book details | `/book/[id]` — title metadata, description, save action and format-specific actions |
+| Audiobook and video player | `/player/[id]` — HTML media controls when a licensed content URL is configured; otherwise an explicit unavailable state |
+| News, interviews and sponsored content | `/news` and `/news/[id]` — editorial cards, article reading view, visible sponsored labels |
+| Saved titles | `/library` — local browser shelf with remove action |
+| Reading history | `/history` — existing history route |
+| Community | `/community` — existing community route |
+
+The homepage keeps the existing dark-denim visual language, account onboarding, personalized discovery, catalogue search controls, and mobile navigation. New routes reuse the same design tokens and responsive styles.
 
 ## Application architecture
 
 ```text
 app/
-├── layout.tsx             # global metadata and shared CSS
-├── page.tsx               # account, preference onboarding, and discovery UI
-└── globals.css            # responsive dark-denim design system
+├── layout.tsx
+├── page.tsx                 # auth, preferences and discovery
+├── globals.css              # shared dark-denim design system
+├── book/[id]/page.tsx        # book and catalogue item details
+├── categories/page.tsx       # category explorer
+├── search/page.tsx           # search and filtering
+├── player/[id]/page.tsx      # audiobook / video player
+├── news/page.tsx             # news, interviews and sponsored cards
+├── news/[id]/page.tsx        # article reading view
+├── library/page.tsx          # saved titles
+├── history/                  # reading history
+└── community/                # community
 lib/
-└── supabase.ts            # browser-safe Supabase client
+├── supabase.ts               # browser-safe Supabase client
+└── bookhub-data.ts           # typed sample catalogue and editorial fixtures
 Back-end/
-├── prisma/schema.prisma   # Prisma representation of public application tables
-└── supabase/              # SQL source for policies/functions/migrations
-prisma.config.ts           # Prisma CLI configuration
-next.config.ts             # Next.js configuration
-.env.example               # environment variable names only
+├── prisma/schema.prisma      # server-side Prisma representation
+└── supabase/                 # SQL source for policies, functions and migrations
+prisma.config.ts
+next.config.ts
+.env.example
 ```
 
-### Data ownership
+## Data ownership and integration boundaries
 
 - **GitHub** stores source code and history.
 - **Vercel** builds and hosts the Next.js application.
 - **Supabase Auth** owns identities and sessions.
 - **Supabase PostgreSQL** is the source of truth for account-owned profiles, catalogue records, and future cross-device library data.
 - **Prisma** is the server-side ORM for PostgreSQL; it is not a second database. Do not import database credentials or server Prisma code into browser components.
-- The current sample catalogue and saved-title preview are demo data. Saved titles currently use browser local storage; account-synced bookmarks and reading progress require dedicated tables and verified Row Level Security policies.
+- The included catalogue and editorial content are illustrative fixtures. Search, filters, detail views, category exploration, and saved-title interactions work against this sample data.
+- Saved titles currently use browser local storage. Account-synced bookmarks and reading progress require dedicated tables and verified Row Level Security policies.
+- The player routes only play media when a licensed audio/video URL is configured. Bookhub does not stream copyrighted full books, audio, or video without the relevant provider and rights.
 
 ## Local development with Termux
 
-Install Node.js 22 or later and Git in Termux, then clone the repository and switch to the feature branch:
+Install Node.js 22 or later and Git in Termux, then clone the repository:
 
 ```bash
 pkg update && pkg upgrade -y
@@ -38,15 +67,12 @@ pkg install git nodejs-lts -y
 gh auth login
 gh repo clone 2580de/E-book
 cd E-book
-git switch feat/nextjs-bookhub-foundation
 npm install
 cp .env.example .env.local
 npm run dev
 ```
 
-Open the local address printed by Next.js. In Acode, open the same `E-book` folder; edits saved in Acode are visible to Git in Termux because both operate on the same directory. Do not keep a second independent copy of the project if you expect changes to synchronize.
-
-If you prefer Ubuntu through proot, use `proot-distro login ubuntu --shared-home`; the shared Termux home is available inside Ubuntu. Install a compatible Node.js 22+ release there before running `npm install`.
+Open the local address printed by Next.js. In Acode, open the same `E-book` folder; edits saved in Acode are visible to Git in Termux because both operate on the same directory. Do not keep a second independent copy if you expect changes to synchronize.
 
 ## Environment configuration
 
@@ -59,19 +85,42 @@ The Prisma CLI may also require server-only `DATABASE_URL` and `DIRECT_URL`. Nev
 
 Enable Email authentication in Supabase. To enable Google sign-in, configure the Google provider in Supabase Auth and add the correct deployed origin/callback URLs to Supabase and Google Cloud.
 
-## Database safety and next implementation steps
+## Database safety and production readiness
 
-Before enabling persistent user data in production, audit the live Supabase tables and policies. In particular, verify that each user can read/write only their own profile, and that bookmarks, progress, uploads, and activity tables have explicit access policies. Do not run schema migrations against production until the current schema and migration history have been reviewed.
+Before enabling persistent user data in production, audit the live Supabase tables and policies. In particular:
 
-Recommended implementation sequence:
-1. Review current Supabase schema, RLS policies, and Vercel project settings.
-2. Finish and verify Next.js build in a preview deployment.
-3. Confirm authentication, email confirmation, and Google OAuth redirect settings.
-4. Persist preferences through `profiles` after verifying its schema and policies.
-5. Add account-owned bookmarks and reading progress with RLS.
-6. Add book submission/moderation, storage policies, and licensed media providers.
-7. Test account isolation, reload persistence, mobile layout, and production logs.
+1. Verify each user can read/write only their own profile.
+2. Add and verify account-owned bookmark and reading-progress tables with Row Level Security.
+3. Verify policies for uploads, activity, and session-related tables.
+4. Confirm authentication, email confirmation, and Google OAuth redirect settings.
+5. Connect trusted catalogue and article sources; validate publisher/content rights before enabling media playback.
+6. Test account isolation, reload persistence, mobile layout, and production logs.
 
-## Sample catalogue disclaimer
+Do not run schema migrations against production until the current schema and migration history have been reviewed. The older product specification proposed `profiles`, `books`, and `articles` tables with selected categories/formats; the current Prisma schema also models `Bookmark`, `UserActivity`, `UserCache`, and related records. Confirm the live schema before assuming every proposed table or column exists.
 
-The included catalogue entries and CSS-generated covers are illustrative. This app does not stream licensed full books, audio, or video unless a content provider and the corresponding rights are connected.
+## Deploying to Vercel
+
+1. Import this GitHub repository into Vercel.
+2. Use the Next.js framework preset.
+3. Configure the environment variables above for Preview and Production.
+4. Review the generated Preview deployment from each pull request before merging to `main`.
+
+## Prisma — server-side only
+
+Prisma sits alongside the Next.js application for server-side database access, schema introspection, and generated client code. It must not be imported into browser components.
+
+Useful commands:
+
+```bash
+npm run db:validate
+npm run db:pull
+npm run db:generate
+npm run build
+npm run lint
+```
+
+Prefer reviewing SQL changes and RLS policies in Supabase, then use `prisma db pull` to resync the Prisma schema. Prisma migrations do not manage Supabase Row Level Security policies.
+
+## Notes on sample content
+
+The sample catalogue, editorial copy, ratings, and CSS-generated covers are for interface demonstration. They are not claims about real publications, reviews, or publisher availability. Sponsored examples are explicitly labelled. Replace fixtures with verified records and licensed media providers before production launch.
