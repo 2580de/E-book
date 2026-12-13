@@ -77,7 +77,7 @@ Production SQL changes are recorded under `Back-end/supabase/migrations/`. The l
 
 ### Storage upload prerequisite
 
-The replacement Edge Function source is `supabase/functions/storage-upload/index.ts`. It expects a **private** bucket named `bookhub-uploads`, a 50 MiB file limit, and the MIME types listed in its source. Storage is managed by Supabase's Storage service, so create the bucket and per-user-folder policies in the Supabase Storage dashboard before deploying that function. Do not make this bucket public.
+The replacement Edge Function `storage-upload` is deployed as version 7 with JWT verification enabled. Its source is `supabase/functions/storage-upload/index.ts`. It expects a **private** bucket named `bookhub-uploads`, a 50 MiB file limit, and the MIME types listed in its source. The bucket is not yet present in the live project: create it and apply `Back-end/supabase/storage_policies.sql` through Supabase Storage > Policies before uploads can work. Do not make this bucket public.
 
 ### Remaining dashboard controls
 
