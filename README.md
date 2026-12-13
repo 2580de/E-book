@@ -51,11 +51,37 @@ next.config.ts
 - **GitHub** stores source code and history.
 - **Vercel** builds and hosts the Next.js application.
 - **Supabase Auth** owns identities and sessions.
-- **Supabase PostgreSQL** is the source of truth for account-owned profiles, catalogue records, and future cross-device library data.
+- **Supabase PostgreSQL** is the source of truth for profiles, private profile preferences, catalogue records, bookmarks, follows, messages, reading history, user activity, cache, and user data.
 - **Prisma** is the server-side ORM for PostgreSQL; it is not a second database. Do not import database credentials or server Prisma code into browser components.
 - The included catalogue and editorial content are illustrative fixtures. Search, filters, detail views, category exploration, and saved-title interactions work against this sample data.
-- Saved titles currently use browser local storage. Account-synced bookmarks and reading progress require dedicated tables and verified Row Level Security policies.
+- The `/library` saved-title interface still uses browser local storage. The `bookmarks` table is provisioned with owner-only RLS, but the current library UI has not yet been migrated to account-synced bookmarks. Reading history is account-synced through `reading_history` when signed in.
 - The player routes only play media when a licensed audio/video URL is configured. Bookhub does not stream copyrighted full books, audio, or video without the relevant provider and rights.
+
+## Backend schema and API map
+
+The Next.js application currently uses the Supabase Data API directly from browser-safe client code; repository searches did not identify custom Next.js `app/api/**/route.ts` handlers. Supabase Auth handles identity, and PostgreSQL RLS is the authorization boundary.
+
+| Feature | Supabase object | Access model |
+| --- | --- | --- |
+| Public catalogue | `books`, `articles` | Read-only to anon/authenticated |
+| Public identity directory | `profiles`, `community_profiles` | Identity columns only; community view uses SECURITY INVOKER |
+| Onboarding preferences | `profile_preferences` | Authenticated owner only |
+| Saved-item data | `bookmarks` | Authenticated owner only; current UI still uses local storage |
+| Community follows | `profile_follows` | Follower/target visibility, follower writes |
+| Private messages | `direct_messages` | Sender/recipient only; recipient may update `read_at` |
+| Reading history | `reading_history` | Authenticated owner only |
+| Activity/cache/data | `user_activity`, `user_cache`, `user_data` | Owner-scoped RLS |
+| Session audit data | `user_sessions` | Server-only; no browser API grants |
+
+Production SQL changes are recorded under `Back-end/supabase/migrations/`. The live project has applied the preferences/indexes, community/history, backend repair, and profile-preferences privacy migrations. The legacy `public."E-book"` table is intentionally retained, but API privileges are revoked because its purpose is unknown.
+
+### Storage upload prerequisite
+
+The replacement Edge Function source is `supabase/functions/storage-upload/index.ts`. It expects a **private** bucket named `bookhub-uploads`, a 50 MiB file limit, and the MIME types listed in its source. Storage is managed by Supabase's Storage service, so create the bucket and per-user-folder policies in the Supabase Storage dashboard before deploying that function. Do not make this bucket public.
+
+### Remaining dashboard controls
+
+Enable leaked-password protection in Supabase Authentication settings. Confirm email confirmation and Google OAuth redirect settings against the deployed domains before relying on those sign-in methods.
 
 ## Local development with Termux
 
