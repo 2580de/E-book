@@ -54,7 +54,7 @@ export default function Home() {
       if (!data.session?.user) return;
       const user = data.session.user;
       setUserLabel(user.user_metadata?.display_name || user.email || "Reader");
-      const { data: profile } = await supabase.from("profiles").select("selected_categories,selected_formats").eq("id", user.id).maybeSingle();
+      const { data: profile } = await supabase.from("profile_preferences").select("selected_categories,selected_formats").eq("user_id", user.id).maybeSingle();
       if (profile) {
         setGenres(profile.selected_categories || []);
         setFormats((profile.selected_formats || []).map((x:string) => FORMAT_MATCH[x] ? x : x === "Audio" ? "Audiobooks" : x));
@@ -115,7 +115,15 @@ export default function Home() {
       if (supabase) {
         const {data} = await supabase.auth.getUser();
         if(data.user) {
-          const {error} = await supabase.from("profiles").upsert({id:data.user.id,selected_categories:skip?[]:genres,selected_formats:skip?[]:formats},{onConflict:"id"});
+          const {error: profileError} = await supabase.from("profiles").upsert(
+            {id:data.user.id,full_name:data.user.user_metadata?.display_name || null},
+            {onConflict:"id",ignoreDuplicates:true}
+          );
+          if(profileError) throw profileError;
+          const {error} = await supabase.from("profile_preferences").upsert(
+            {user_id:data.user.id,selected_categories:skip?[]:genres,selected_formats:skip?[]:formats},
+            {onConflict:"user_id"}
+          );
           if(error) throw error;
         }
       }
