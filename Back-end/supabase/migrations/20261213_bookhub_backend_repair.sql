@@ -63,6 +63,7 @@ create policy "own cache" on public.user_cache for all to authenticated
 drop policy if exists "own activity" on public.user_activity;
 create policy "own activity" on public.user_activity for select to authenticated
   using ((select auth.uid()) = user_id);
+drop policy if exists "authenticated users append own activity" on public.user_activity;
 create policy "authenticated users append own activity" on public.user_activity for insert to authenticated
   with check ((select auth.uid()) = user_id);
 drop policy if exists "own data" on public.user_data;
