@@ -1,24 +1,24 @@
 :root {
-  --ink: #10090D;
-  --ink-card: #21131A;
-  --ink-line: #4B2735;
-  --paper: #FFF1F3;
-  --paper-dim: #D0AEB8;
-  --amber: #FF5476;
-  --amber-dim: #9F2D49;
-  --moss: #E78399;
-  --rust: #B52D50;
+  --ink: #103330;
+  --ink-card: #1D2720;
+  --ink-line: #34443B;
+  --paper: #F1EEE4;
+  --paper-dim: #A5AFA3;
+  --amber: #1BA7C6;
+  --amber-dim: #13758A;
+  --moss: #EC44B7;
+  --rust: #8A3C6B;
   --serif: 'Fraunces', Georgia, serif;
   --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, monospace;
-  --radius: 6px;
+  --radius: 19px;
   --content: 1180px;
   --ease: cubic-bezier(.22,1,.36,1);
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html { scroll-behavior: smooth; background: var(--ink); }
-body { min-width: 320px; background: var(--ink); color: var(--paper); font-family: var(--sans); line-height: 1.5; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+body { min-width: 320px; background: radial-gradient(ellipse at 75% -10%, #292B48 0, transparent 42%), var(--ink); color: var(--paper); font-family: var(--sans); line-height: 1.5; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
 a { color: inherit; text-decoration: none; }
 button, input { font: inherit; }
 button { cursor: pointer; }
@@ -164,3 +164,41 @@ img { display: block; max-width: 100%; }
 .cover-play{position:absolute;top:42%;left:50%;transform:translate(-50%,-50%);width:40px;height:40px;display:grid;place-items:center;border:1px solid rgba(255,255,255,.55);border-radius:50%;background:rgba(255,255,255,.16);backdrop-filter:blur(8px);font-size:12px;color:white}
 .detail-cover.cover-art{min-height:320px}
 .detail-cover.cover-art .cover-title{font-size:clamp(24px,3vw,38px)}
+
+/* Shared styling for the Bookhub green, glass-panel discovery layout. */
+.nav{background:#101510e8;border-bottom-color:#ffffff12}
+.nav-links{color:var(--paper-dim)}
+.nav-links a:hover,.nav-links a.active{color:var(--paper)}
+.hero{border-bottom-color:#ffffff12}
+.section{border-bottom-color:#ffffff12}
+.book-card{padding:13px;border:1px solid #b5c5aa24;border-left:2px solid #ada7fd80;border-radius:var(--radius);background:linear-gradient(135deg,#ffffff0b,#ffffff03);box-shadow:0 12px 40px #0002}
+.book-cover{border-radius:10px}
+.book-cover.cover-art:before,.detail-cover.cover-art:before{background:var(--moss)}
+.btn-amber{color:#102f35}
+.icon-button{border-radius:10px}
+.catalog-card-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.cover-photo,.spine img,.mini-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cover-photo{z-index:0}
+.book-cover.cover-art .fmt-tag{z-index:2}
+.book-cover.cover-art:after,.detail-cover.cover-art:after{z-index:0}
+.book-cover.cover-art .cover-title,.detail-cover.cover-art .cover-title{z-index:1}
+.spine,.mini-cover{overflow:hidden}
+.spine img,.mini-cover img{z-index:0}
+.result-status{margin:0 0 16px}
+.cat-card:has(input:checked){background:linear-gradient(135deg,#ec44b714,#ffffff04);border-color:#ec44b766}
+.cat-card input:checked~.tick{background:var(--moss);border-color:var(--moss);color:#241326}
+.cat-card input:checked~.cat-name{color:var(--moss)}
+.format-chip input{accent-color:var(--moss)}
+.auth-page{background:radial-gradient(ellipse at 75% -10%,#292b48 0,transparent 42%),var(--ink)}
+.auth-card{background:linear-gradient(145deg,#ec44b726,#1d2720e8 68%);border-color:#ec44b744}
+.auth-submit{background:var(--amber);color:#102f35;box-shadow:0 8px 24px #1ba7c633}
+.auth-tab.active{background:#ec44b726;box-shadow:inset 0 0 0 1px #ec44b744}
+.auth-benefits span{border-color:#ec44b733;background:#ec44b710}
+.auth-showcase-label span,.auth-kicker{color:var(--moss)}
+.auth-showcase-label a:hover,.auth-card-foot a{color:#F783D2}
+.auth-card-foot a:hover{color:#fff}
+.auth-skip:hover{border-color:var(--moss)}
+.auth-card input:focus{border-color:var(--moss)}
+.google-button{border-radius:10px}
+.sample-panel audio,.sample-panel video{display:block;width:min(100%,560px);margin-top:16px;border-radius:10px}
+.sample-panel video{aspect-ratio:16/9;background:#000;object-fit:contain}

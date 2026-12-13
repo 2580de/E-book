@@ -5,6 +5,7 @@ const assets = resolve(process.cwd(), 'Front-end/assets');
 
 export default defineConfig({
   root: assets,
+  envDir: process.cwd(),
   publicDir: false,
   server: {
     host: true,
