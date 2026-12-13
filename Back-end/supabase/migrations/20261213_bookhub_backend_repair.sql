@@ -1,8 +1,9 @@
 -- Bookhub production backend repair.
--- Additive only: preserves existing rows and objects. No tables or buckets are dropped.
+-- Additive only: preserves existing rows and objects. No tables are dropped.
 -- Apply after 20261011_bookhub_preferences_and_indexes and 20261012_reader_author_audio_history.
+-- Storage bucket provisioning is intentionally separate: Supabase Storage owns its schema,
+-- and this project connector cannot create buckets or policies on storage.objects.
 
--- Complete the user-scoped tables already represented in schema_user_data.sql / Prisma.
 create table if not exists public.user_sessions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid references auth.users(id) on delete cascade,
@@ -71,7 +72,7 @@ create policy "own data" on public.user_data for all to authenticated
   using ((select auth.uid()) = user_id)
   with check ((select auth.uid()) = user_id);
 
--- Do not expose session tokens or IP addresses to browser API roles.
+-- Session tokens and IP addresses are server-side only.
 revoke all on table public.user_sessions from public, anon, authenticated;
 revoke all on table public.user_cache from public, anon, authenticated;
 grant select, insert, update, delete on table public.user_cache to authenticated;
@@ -81,7 +82,7 @@ revoke all on table public.user_data from public, anon, authenticated;
 grant select, insert, update, delete on table public.user_data to authenticated;
 grant usage, select on sequence public.user_activity_id_seq to authenticated;
 
--- Tighten profile access: private preferences are visible only to the profile owner.
+-- Private profile preferences are visible only to the profile owner.
 drop policy if exists "Public profiles are viewable by everyone" on public.profiles;
 drop policy if exists "Users can view own profile" on public.profiles;
 create policy "Users can view own profile" on public.profiles for select to authenticated
@@ -96,15 +97,14 @@ create policy "Users can update own profile" on public.profiles for update to au
 revoke all on table public.profiles from public, anon;
 grant select, insert, update on table public.profiles to authenticated;
 
--- The view deliberately exposes only public identity fields to signed-in community users.
--- It is a narrow SECURITY DEFINER view; direct access to private profile columns remains owner-only.
+-- Narrow community directory: only public identity fields, for signed-in users.
 create or replace view public.community_profiles
 with (security_invoker = false)
 as select id, username, full_name, avatar_url from public.profiles;
 revoke all on public.community_profiles from public, anon;
 grant select on public.community_profiles to authenticated;
 
--- Catalogue is read-only to application API roles.
+-- Catalogue tables are read-only to application API roles.
 revoke all on table public.books, public.articles from public, anon, authenticated;
 grant select on table public.books, public.articles to anon, authenticated;
 
@@ -121,7 +121,7 @@ create policy "Users can view own bookmarks" on public.bookmarks for select to a
 revoke all on table public.bookmarks from public, anon;
 grant select, insert, delete on table public.bookmarks to authenticated;
 
--- Participant-only messaging. A recipient may update read_at only.
+-- Participant-only messaging. Recipients may update only read_at.
 drop policy if exists "Participants can read direct messages" on public.direct_messages;
 create policy "Participants can read direct messages" on public.direct_messages for select to authenticated
   using ((select auth.uid()) = sender_id or (select auth.uid()) = recipient_id);
@@ -136,7 +136,7 @@ revoke all on table public.direct_messages from public, anon, authenticated;
 grant select, insert on table public.direct_messages to authenticated;
 grant update (read_at) on table public.direct_messages to authenticated;
 
--- Follow and reading-history access remains scoped to the signed-in account.
+-- Follow and reading-history access is scoped to the signed-in account.
 drop policy if exists "Users can read follows involving themselves" on public.profile_follows;
 create policy "Users can read follows involving themselves" on public.profile_follows for select to authenticated
   using ((select auth.uid()) = follower_id or (select auth.uid()) = followed_id);
@@ -161,41 +161,8 @@ create index if not exists direct_messages_recipient_conversation_idx
 create index if not exists profile_follows_follower_idx
   on public.profile_follows(follower_id, created_at desc);
 
--- Keep the event-trigger function available to PostgreSQL's event-trigger owner,
--- but remove its accidental exposure as a callable PostgREST RPC.
+-- Keep the event-trigger function available to PostgreSQL's event-trigger owner only.
 revoke execute on function public.rls_auto_enable() from public, anon, authenticated;
 
--- Private per-user upload bucket. No public reads; object paths must begin with auth.uid().
-insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values (
-  'bookhub-uploads',
-  'bookhub-uploads',
-  false,
-  52428800,
-  array[
-    'image/jpeg','image/png','image/webp',
-    'application/pdf','application/epub+zip',
-    'audio/mpeg','audio/mp4','audio/aac','audio/wav',
-    'video/mp4','video/webm'
-  ]::text[]
-)
-on conflict (id) do nothing;
-
-alter table storage.objects enable row level security;
-drop policy if exists "Bookhub users upload to own folder" on storage.objects;
-create policy "Bookhub users upload to own folder" on storage.objects for insert to authenticated
-  with check (bucket_id = 'bookhub-uploads' and (storage.foldername(name))[1] = (select auth.uid())::text);
-drop policy if exists "Bookhub users read own uploads" on storage.objects;
-create policy "Bookhub users read own uploads" on storage.objects for select to authenticated
-  using (bucket_id = 'bookhub-uploads' and (storage.foldername(name))[1] = (select auth.uid())::text);
-drop policy if exists "Bookhub users update own uploads" on storage.objects;
-create policy "Bookhub users update own uploads" on storage.objects for update to authenticated
-  using (bucket_id = 'bookhub-uploads' and (storage.foldername(name))[1] = (select auth.uid())::text)
-  with check (bucket_id = 'bookhub-uploads' and (storage.foldername(name))[1] = (select auth.uid())::text);
-drop policy if exists "Bookhub users delete own uploads" on storage.objects;
-create policy "Bookhub users delete own uploads" on storage.objects for delete to authenticated
-  using (bucket_id = 'bookhub-uploads' and (storage.foldername(name))[1] = (select auth.uid())::text);
-
--- Keep the malformed/unknown legacy public."E-book" table untouched. It has no policies
--- and remains inaccessible through RLS until its purpose is established.
+-- The malformed legacy public."E-book" table is retained and made inaccessible to API roles.
 revoke all on table public."E-book" from public, anon, authenticated;
