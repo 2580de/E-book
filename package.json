@@ -14,7 +14,7 @@
     "db:sync": "npm run db:pull && npm run db:generate",
     "db:validate": "prisma validate --config prisma.config.ts"
   },
-  "engines": { "node": ">=22.0.0" },
+  "engines": { "node": "22.x" },
   "dependencies": {
     "@supabase/supabase-js": "^2.115.0",
     "@prisma/client": "^7.10.0",

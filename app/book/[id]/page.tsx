@@ -31,7 +31,7 @@ export default function BookDetailsPage() {
   }
 
   if (!book) {
-    return <main className="app-shell feature-page"><header className="topbar"><Link className="brand" href="/"><span className="brand-mark">b</span><span>bookhub<span className="brand-period">.</span></span></Link></header><section className="feature-content"><span className="eyebrow"><i/> CATALOGUE</span><h1>We couldn't find that title.</h1><p className="feature-muted">It may have moved or may not be part of this sample catalogue.</p><Link className="primary-btn" href="/">Back to discovery ↗</Link></section></main>;
+    return <main className="app-shell feature-page"><header className="topbar"><Link className="brand" href="/"><span className="brand-mark">b</span><span>bookhub<span className="brand-period">.</span></span></Link></header><section className="feature-content"><span className="eyebrow"><i/> CATALOGUE</span><h1>We couldn&apos;t find that title.</h1><p className="feature-muted">It may have moved or may not be part of this sample catalogue.</p><Link className="primary-btn" href="/">Back to discovery ↗</Link></section></main>;
   }
 
   const playable = book.format === "Audiobook" || book.format === "Video book";
