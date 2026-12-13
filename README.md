@@ -59,7 +59,7 @@ next.config.ts
 
 ## Backend schema and API map
 
-The Next.js application currently uses the Supabase Data API directly from browser-safe client code; repository searches did not identify custom Next.js `app/api/**/route.ts` handlers. Supabase Auth handles identity, and PostgreSQL RLS is the authorization boundary.
+The Next.js application uses the Supabase Data API directly from browser-safe client code; repository searches did not identify custom Next.js `app/api/**/route.ts` handlers. Supabase Auth handles identity, and PostgreSQL RLS is the authorization boundary.
 
 | Feature | Supabase object | Access model |
 | --- | --- | --- |
@@ -78,10 +78,6 @@ Production SQL changes are recorded under `Back-end/supabase/migrations/`. The l
 ### Storage upload prerequisite
 
 The replacement Edge Function `storage-upload` is deployed as version 7 with JWT verification enabled. Its source is `supabase/functions/storage-upload/index.ts`. It expects a **private** bucket named `bookhub-uploads`, a 50 MiB file limit, and the MIME types listed in its source. The bucket is not yet present in the live project: create it and apply `Back-end/supabase/storage_policies.sql` through Supabase Storage > Policies before uploads can work. Do not make this bucket public.
-
-### Remaining dashboard controls
-
-Enable leaked-password protection in Supabase Authentication settings. Confirm email confirmation and Google OAuth redirect settings against the deployed domains before relying on those sign-in methods.
 
 ## Local development with Termux
 
@@ -113,16 +109,14 @@ Enable Email authentication in Supabase. To enable Google sign-in, configure the
 
 ## Database safety and production readiness
 
-Before enabling persistent user data in production, audit the live Supabase tables and policies. In particular:
+The live project now has five recorded additive migrations. No existing table or column was dropped. The legacy `public."E-book"` table was retained and made inaccessible to browser API roles pending investigation.
 
-1. Verify each user can read/write only their own profile.
-2. Add and verify account-owned bookmark and reading-progress tables with Row Level Security.
-3. Verify policies for uploads, activity, and session-related tables.
-4. Confirm authentication, email confirmation, and Google OAuth redirect settings.
-5. Connect trusted catalogue and article sources; validate publisher/content rights before enabling media playback.
-6. Test account isolation, reload persistence, mobile layout, and production logs.
-
-Do not run schema migrations against production until the current schema and migration history have been reviewed. The older product specification proposed `profiles`, `books`, and `articles` tables with selected categories/formats; the current Prisma schema also models `Bookmark`, `UserActivity`, `UserCache`, and related records. Confirm the live schema before assuming every proposed table or column exists.
+Remaining production checks:
+1. Create the private `bookhub-uploads` bucket and apply the per-user Storage policies.
+2. Enable leaked-password protection in Supabase Auth.
+3. Verify account isolation with two test accounts and confirm email/Google OAuth redirect settings.
+4. Connect trusted catalogue/article sources and validate publisher/content rights before enabling media playback.
+5. Complete end-to-end sign-in, preferences, bookmarks, community, messages, and history tests after the Vercel change is deployed.
 
 ## Deploying to Vercel
 
@@ -150,3 +144,22 @@ Prefer reviewing SQL changes and RLS policies in Supabase, then use `prisma db p
 ## Notes on sample content
 
 The sample catalogue, editorial copy, ratings, and CSS-generated covers are for interface demonstration. They are not claims about real publications, reviews, or publisher availability. Sponsored examples are explicitly labelled. Replace fixtures with verified records and licensed media providers before production launch.
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
+
+## Configuration status
+
+The committed `.env.example` is a template, not a working environment file. Copy it to `.env.local` and replace the example values with credentials from the correct Supabase project before enabling authentication or database access. Keep `.env.local` out of Git.
+
+Required values for the current Next.js application:
+
+- `NEXT_PUBLIC_SUPABASE_URL` — the Supabase project URL.
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY` — the project's publishable/anon key; never use the service-role key in browser code.
+- `DATABASE_URL` — server-only PostgreSQL connection string for the Prisma runtime.
+- `DIRECT_URL` — server-only direct PostgreSQL connection string for Prisma operations that require a direct connection.
+
+The separate legacy static frontend under `Front-end/assets` reads `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`; those names are not currently declared in the root `.env.example`, and the root `package.json` does not define a Vite workflow. Treat that static frontend as a separate/legacy build until its tooling and environment contract are deliberately consolidated.
+
+A local fallback database URL in `prisma.config.ts` exists only to allow Prisma generation/validation without connecting to a real database. It is not a configured Supabase database connection.
