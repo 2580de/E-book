@@ -36,9 +36,9 @@ export async function getSession() {
 export async function loadProfile(userId) {
   if (!supabase) return null;
   const { data, error } = await supabase
-    .from('profiles')
-    .select('id, selected_categories, selected_formats')
-    .eq('id', userId)
+    .from('profile_preferences')
+    .select('user_id, selected_categories, selected_formats')
+    .eq('user_id', userId)
     .maybeSingle();
   if (error) throw error;
   state.profile = data;
@@ -48,12 +48,16 @@ export async function loadProfile(userId) {
 
 export async function saveInterests(userId, categories, formats) {
   if (!supabase) throw new Error('Supabase is not configured.');
+  const { error: profileError } = await supabase
+    .from('profiles')
+    .upsert({ id: userId }, { onConflict: 'id', ignoreDuplicates: true });
+  if (profileError) throw profileError;
   const payload = {
-    id: userId,
+    user_id: userId,
     selected_categories: [...new Set(categories)],
     selected_formats: [...new Set(formats)],
   };
-  const { data, error } = await supabase.from('profiles').upsert(payload).select().single();
+  const { data, error } = await supabase.from('profile_preferences').upsert(payload).select().single();
   if (error) throw error;
   state.profile = data;
   emit();
@@ -62,10 +66,10 @@ export async function saveInterests(userId, categories, formats) {
 
 export async function searchLibrary(query, { limit = 30 } = {}) {
   if (!supabase || !query?.trim()) return [];
-  const term = query.trim().replaceAll(',', ' ');
+  const term = query.trim().replace(/[,%()]/g, ' ');
   const { data, error } = await supabase
     .from('books')
-    .select('id,title,author,category,format,cover_url,blurb')
+    .select('id,title,author,category,format,cover_image_url,description,published_year')
     .or(`title.ilike.%${term}%,author.ilike.%${term}%,category.ilike.%${term}%`)
     .limit(limit);
   if (error) throw error;
@@ -76,7 +80,7 @@ export async function getFeaturedBooks(limit = 8) {
   if (!supabase) return [];
   const { data, error } = await supabase
     .from('books')
-    .select('id,title,author,category,format,cover_url,blurb')
+    .select('id,title,author,category,format,cover_image_url,description,published_year')
     .order('title', { ascending: true })
     .limit(limit);
   if (error) throw error;
@@ -102,8 +106,8 @@ export function watchProfile(userId, onChange) {
     .on('postgres_changes', {
       event: '*',
       schema: 'public',
-      table: 'profiles',
-      filter: `id=eq.${userId}`,
+      table: 'profile_preferences',
+      filter: `user_id=eq.${userId}`,
     }, (payload) => {
       state.profile = payload.new ?? null;
       emit();

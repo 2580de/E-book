@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { getSupabase } from "../lib/supabase";
 
@@ -45,7 +46,7 @@ export default function Home() {
   const [audioBook, setAudioBook] = useState<Book | null>(null);
   const [audioPlaying, setAudioPlaying] = useState(false);
   const [speechOffset, setSpeechOffset] = useState(0);
-  const supabase = getSupabase();
+  const supabase = useMemo(() => getSupabase(), []);
 
   useEffect(() => {
     try { setSaved(JSON.parse(localStorage.getItem("bookhub:saved:v1") || "[]")); } catch {}
@@ -54,7 +55,7 @@ export default function Home() {
       if (!data.session?.user) return;
       const user = data.session.user;
       setUserLabel(user.user_metadata?.display_name || user.email || "Reader");
-      const { data: profile } = await supabase.from("profiles").select("selected_categories,selected_formats").eq("id", user.id).maybeSingle();
+      const { data: profile } = await supabase.from("profile_preferences").select("selected_categories,selected_formats").eq("user_id", user.id).maybeSingle();
       if (profile) {
         setGenres(profile.selected_categories || []);
         setFormats((profile.selected_formats || []).map((x:string) => FORMAT_MATCH[x] ? x : x === "Audio" ? "Audiobooks" : x));
@@ -68,11 +69,11 @@ export default function Home() {
       } else { setUserLabel(""); setStage("auth"); }
     });
     return () => authListener.subscription.unsubscribe();
-  }, []);
+  }, [supabase]);
 
   const visibleBooks = useMemo(() => {
     const q = query.trim().toLowerCase();
-    let list = BOOKS.filter(b => (!q || [b.title,b.author,b.category,b.format,b.detail].join(" ").toLowerCase().includes(q))
+    const list = BOOKS.filter(b => (!q || [b.title,b.author,b.category,b.format,b.detail].join(" ").toLowerCase().includes(q))
       && (formatFilter === "All formats" || b.format === formatFilter)
       && (genreFilter === "All genres" || b.category === genreFilter));
     if (personalized && genres.length && sort === "Recommended") list.sort((a,b) => Number(genres.includes(b.category))-Number(genres.includes(a.category)));
@@ -115,7 +116,15 @@ export default function Home() {
       if (supabase) {
         const {data} = await supabase.auth.getUser();
         if(data.user) {
-          const {error} = await supabase.from("profiles").upsert({id:data.user.id,selected_categories:skip?[]:genres,selected_formats:skip?[]:formats},{onConflict:"id"});
+          const {error: profileError} = await supabase.from("profiles").upsert(
+            {id:data.user.id,full_name:data.user.user_metadata?.display_name || null},
+            {onConflict:"id",ignoreDuplicates:true}
+          );
+          if(profileError) throw profileError;
+          const {error} = await supabase.from("profile_preferences").upsert(
+            {user_id:data.user.id,selected_categories:skip?[]:genres,selected_formats:skip?[]:formats},
+            {onConflict:"user_id"}
+          );
           if(error) throw error;
         }
       }
@@ -141,12 +150,12 @@ export default function Home() {
       <a className="brand" href="#" onClick={e=>{e.preventDefault();setStage("discover")}} aria-label="Bookhub home"><span className="brand-mark">b</span><span>bookhub<span className="brand-period">.</span></span></a>
       <nav className="desktop-nav" aria-label="Main navigation">
         <button className={stage==="discover"?"nav-link active":"nav-link"} onClick={()=>setStage("discover")}>Discover</button>
-        <a className="nav-link" href="/search">Search</a>
-        <a className="nav-link" href="/categories">Categories</a>
-        <a className="nav-link" href="/news">Journal</a>
-        <a className="nav-link" href="/library">My library</a>
-        <a className="nav-link" href="/history">History</a>
-        <a className="nav-link" href="/community">Community</a>
+        <Link className="nav-link" href="/search">Search</Link>
+        <Link className="nav-link" href="/categories">Categories</Link>
+        <Link className="nav-link" href="/news">Journal</Link>
+        <Link className="nav-link" href="/library">My library</Link>
+        <Link className="nav-link" href="/history">History</Link>
+        <Link className="nav-link" href="/community">Community</Link>
       </nav>
       <div className="top-actions"><button className="icon-btn" aria-label="Open settings" onClick={()=>setSettingsOpen(!settingsOpen)}>☷</button>{userLabel ? <button className="profile-pill" onClick={()=>setSettingsOpen(!settingsOpen)}><span className="avatar">{userLabel.slice(0,1).toUpperCase()}</span><span className="profile-name">{userLabel.split("@")[0]}</span></button> : <button className="sign-in-small" onClick={()=>setStage("auth")}>Sign in</button>}</div>
       {settingsOpen && <div className="settings-menu"><p className="menu-label">YOUR SPACE</p><button onClick={()=>{setStage("preferences");setSettingsOpen(false)}}>Reading interests</button><button onClick={()=>{setGenreFilter("All genres");setFormatFilter("All formats");setStage("discover");setSettingsOpen(false)}}>Discover settings</button><button onClick={()=>{setPersonalized(!personalized);setSettingsOpen(false)}}>{personalized?"Turn off":"Turn on"} personalization</button><a href="#privacy" onClick={()=>setSettingsOpen(false)}>Privacy &amp; data</a><a href="#terms" onClick={()=>setSettingsOpen(false)}>Terms &amp; policies</a>{userLabel&&<button className="menu-signout" onClick={signOut}>Sign out</button>}</div>}
@@ -170,11 +179,11 @@ export default function Home() {
       <section className="index-section" id="book-index"><div className="index-heading"><div><span className="card-kicker">THE BOOK INDEX</span><h2>Explore your next favourite.</h2><p>Sample catalogue · more formats and titles can be connected as content becomes available.</p></div><button className="secondary-btn" onClick={()=>setStage("preferences")}>Edit interests ↗</button></div>
       <div className="search-controls"><label className="search-input"><span>⌕</span><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search titles, authors, topics…"/></label><label className="select-wrap"><span>FORMAT</span><select value={formatFilter} onChange={e=>setFormatFilter(e.target.value)}><option>All formats</option>{["Book","Audiobook","Video book","Article"].map(x=><option key={x}>{x}</option>)}</select></label><label className="select-wrap"><span>GENRE</span><select value={genreFilter} onChange={e=>setGenreFilter(e.target.value)}><option>All genres</option>{GENRES.filter(g=>BOOKS.some(b=>b.category===g)).map(x=><option key={x}>{x}</option>)}</select></label><label className="select-wrap"><span>SORT</span><select value={sort} onChange={e=>setSort(e.target.value)}><option>Recommended</option><option>Newest</option><option>Top rated</option><option>Title A–Z</option></select></label></div>
       <div className="results-meta"><span>{visibleBooks.length} titles shown</span><div><button className={personalized?"toggle-chip on":"toggle-chip"} onClick={()=>setPersonalized(!personalized)} aria-pressed={personalized}><span/> Personalised picks</button><button className="toggle-chip" onClick={()=>{setFormatFilter("All formats");setGenreFilter("All genres");setQuery("");setSort("Recommended")}}>Reset filters</button></div></div>
-      <div className="book-grid">{visibleBooks.map((b,i)=><article className="book-card" key={b.id}><div className={"cover cover-"+b.color} role="img" aria-label={"Illustrative cover for "+b.title}><span className="cover-format">{b.format}</span><span className="cover-decoration">{String(i+1).padStart(2,"0")}</span><strong>{b.title}</strong><small>{b.author}</small><span className="cover-bottom">BOOKHUB EDITION</span></div><div className="book-info"><div><span className="genre-label">{b.category}</span><h3>{b.title}</h3><p>{b.author}</p></div><button className={"save-btn "+(saved.includes(b.id)?"saved":"")} onClick={()=>toggleSave(b.id)} aria-label={saved.includes(b.id)?"Remove "+b.title+" from saved":"Save "+b.title} aria-pressed={saved.includes(b.id)}>{saved.includes(b.id)?"♥":"＋"}</button></div><div className="book-foot"><span>{b.format} <i/> ★ {b.rating}</span><a className="book-details-link" href={"/book/"+b.id} onClick={()=>recordHistory(b)}>View details ↗</a>{b.format==="Audiobook"&&<a className="book-details-link" href={"/player/"+b.id}>Listen ♫</a>}{b.format==="Video book"&&<a className="book-details-link" href={"/player/"+b.id}>Watch ▷</a>}</div></article>)}</div>{visibleBooks.length===0&&<div className="empty-state"><h3>No titles match those filters.</h3><p>Try a broader search or reset your filters.</p></div>}{!showAll&&visibleBooks.length>0&&<div className="load-more"><button className="secondary-btn" onClick={()=>setShowAll(true)}>Load more titles <span>↓</span></button></div>}{status&&<p className={"status "+statusKind} role="status">{status}</p>}</section>
+      <div className="book-grid">{visibleBooks.map((b,i)=><article className="book-card" key={b.id}><div className={"cover cover-"+b.color} role="img" aria-label={"Illustrative cover for "+b.title}><span className="cover-format">{b.format}</span><span className="cover-decoration">{String(i+1).padStart(2,"0")}</span><strong>{b.title}</strong><small>{b.author}</small><span className="cover-bottom">BOOKHUB EDITION</span></div><div className="book-info"><div><span className="genre-label">{b.category}</span><h3>{b.title}</h3><p>{b.author}</p></div><button className={"save-btn "+(saved.includes(b.id)?"saved":"")} onClick={()=>toggleSave(b.id)} aria-label={saved.includes(b.id)?"Remove "+b.title+" from saved":"Save "+b.title} aria-pressed={saved.includes(b.id)}>{saved.includes(b.id)?"♥":"＋"}</button></div><div className="book-foot"><span>{b.format} <i/> ★ {b.rating}</span><Link className="book-details-link" href={"/book/"+b.id} onClick={()=>recordHistory(b)}>View details ↗</Link>{b.format==="Audiobook"&&<Link className="book-details-link" href={"/player/"+b.id}>Listen ♫</Link>}{b.format==="Video book"&&<Link className="book-details-link" href={"/player/"+b.id}>Watch ▷</Link>}</div></article>)}</div>{visibleBooks.length===0&&<div className="empty-state"><h3>No titles match those filters.</h3><p>Try a broader search or reset your filters.</p></div>}{!showAll&&visibleBooks.length>0&&<div className="load-more"><button className="secondary-btn" onClick={()=>setShowAll(true)}>Load more titles <span>↓</span></button></div>}{status&&<p className={"status "+statusKind} role="status">{status}</p>}</section>
       <section className="privacy-note" id="privacy"><div><span className="card-kicker">YOUR DATA, YOUR CALL</span><h2>Recommendations with the lights on.</h2><p>Interests are optional. You can turn personalisation off, reset filters, and edit your choices. Saved titles on this preview are stored in this browser; cross-device saving requires the account library table and policies to be configured.</p></div><button className="secondary-btn" onClick={()=>setSettingsOpen(true)}>Privacy &amp; settings ↗</button></section>
       <footer className="site-footer" id="terms"><a className="brand" href="#"><span className="brand-mark">b</span><span>bookhub<span className="brand-period">.</span></span></a><span>READ · LISTEN · WATCH</span><div><a href="#privacy">Privacy</a><a href="#terms">Terms</a><button onClick={()=>setSettingsOpen(true)}>Settings</button></div><small>Sample titles are illustrative. Availability of full books, audio and video depends on licensed content connections.</small></footer>
     </section>}
     {audioBook && <aside className="audio-dock" aria-label="Audiobook player"><div className="audio-dock-copy"><span>NOW LISTENING</span><strong>{audioBook.title}</strong><small>{audioBook.author} · {audioBook.audioUrl?"Audio file":"Browser text-to-speech"}</small></div>{audioBook.audioUrl?<audio controls autoPlay src={audioBook.audioUrl} onPlay={()=>setAudioPlaying(true)} onPause={()=>setAudioPlaying(false)}/>:<div className="audio-controls"><button onClick={()=>seekAudio(-10)} aria-label="Seek backward 10 seconds">−10s</button><button onClick={()=>{if(audioPlaying){window.speechSynthesis.pause();setAudioPlaying(false)}else if(window.speechSynthesis.paused){window.speechSynthesis.resume();setAudioPlaying(true)}else startAudio(audioBook,speechOffset)}}>{audioPlaying?"Pause":"Play"}</button><button onClick={()=>seekAudio(10)} aria-label="Seek forward 10 seconds">+10s</button></div>}<button className="audio-close" onClick={stopAudio} aria-label="Close audio player">×</button></aside>}
-    <nav className="mobile-nav" aria-label="Mobile navigation"><a className="mobile-link" href="/"><span>⌂</span>Home</a><a className="mobile-link" href="/search"><span>⌕</span>Search</a><a className="mobile-link" href="/categories"><span>▤</span>Topics</a><a className="mobile-link" href="/library"><span>♡</span>Saved</a><a className="mobile-link" href="/news"><span>✳</span>Journal</a></nav>
+    <nav className="mobile-nav" aria-label="Mobile navigation"><Link className="mobile-link" href="/"><span>⌂</span>Home</Link><Link className="mobile-link" href="/search"><span>⌕</span>Search</Link><Link className="mobile-link" href="/categories"><span>▤</span>Topics</Link><Link className="mobile-link" href="/library"><span>♡</span>Saved</Link><Link className="mobile-link" href="/news"><span>✳</span>Journal</Link></nav>
   </main>;
 }

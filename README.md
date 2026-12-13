@@ -51,11 +51,33 @@ next.config.ts
 - **GitHub** stores source code and history.
 - **Vercel** builds and hosts the Next.js application.
 - **Supabase Auth** owns identities and sessions.
-- **Supabase PostgreSQL** is the source of truth for account-owned profiles, catalogue records, and future cross-device library data.
+- **Supabase PostgreSQL** is the source of truth for profiles, private profile preferences, catalogue records, bookmarks, follows, messages, reading history, user activity, cache, and user data.
 - **Prisma** is the server-side ORM for PostgreSQL; it is not a second database. Do not import database credentials or server Prisma code into browser components.
 - The included catalogue and editorial content are illustrative fixtures. Search, filters, detail views, category exploration, and saved-title interactions work against this sample data.
-- Saved titles currently use browser local storage. Account-synced bookmarks and reading progress require dedicated tables and verified Row Level Security policies.
+- The Next.js `/library` saved-title interface uses browser local storage. The separate HTML frontend syncs bookmarks and reading history through the owner-scoped `bookmarks` and `reading_history` tables when signed in, while retaining local access.
 - The player routes only play media when a licensed audio/video URL is configured. Bookhub does not stream copyrighted full books, audio, or video without the relevant provider and rights.
+
+## Backend schema and API map
+
+The Next.js application uses the Supabase Data API directly from browser-safe client code; repository searches did not identify custom Next.js `app/api/**/route.ts` handlers. Supabase Auth handles identity, and PostgreSQL RLS is the authorization boundary.
+
+| Feature | Supabase object | Access model |
+| --- | --- | --- |
+| Public catalogue | `books`, `articles` | Read-only to anon/authenticated |
+| Public identity directory | `profiles`, `community_profiles` | Identity columns only; community view uses SECURITY INVOKER |
+| Onboarding preferences | `profile_preferences` | Authenticated owner only |
+| Saved-item data | `bookmarks` | Authenticated owner only; HTML frontend syncs when signed in, Next.js library remains local |
+| Community follows | `profile_follows` | Follower/target visibility, follower writes |
+| Private messages | `direct_messages` | Sender/recipient only; recipient may update `read_at` |
+| Reading history | `reading_history` | Authenticated owner only |
+| Activity/cache/data | `user_activity`, `user_cache`, `user_data` | Owner-scoped RLS |
+| Session audit data | `user_sessions` | Server-only; no browser API grants |
+
+Production SQL changes are recorded under `Back-end/supabase/migrations/`. The live project has applied the preferences/indexes, community/history, backend repair, profile-preferences privacy, and profile-preferences Realtime migrations. The legacy `public."E-book"` table is intentionally retained, but API privileges are revoked because its purpose is unknown.
+
+### Storage upload prerequisite
+
+The replacement Edge Function `storage-upload` is deployed as version 7 with JWT verification enabled. Its source is `supabase/functions/storage-upload/index.ts`. It expects a **private** bucket named `bookhub-uploads`, a 50 MiB file limit, and the MIME types listed in its source. The bucket is not yet present in the live project: create it and apply `Back-end/supabase/storage_policies.sql` through Supabase Storage > Policies before uploads can work. Do not make this bucket public.
 
 ## Local development with Termux
 
@@ -87,16 +109,14 @@ Enable Email authentication in Supabase. To enable Google sign-in, configure the
 
 ## Database safety and production readiness
 
-Before enabling persistent user data in production, audit the live Supabase tables and policies. In particular:
+The live project now has five recorded additive migrations. No existing table or column was dropped. The legacy `public."E-book"` table was retained and made inaccessible to browser API roles pending investigation.
 
-1. Verify each user can read/write only their own profile.
-2. Add and verify account-owned bookmark and reading-progress tables with Row Level Security.
-3. Verify policies for uploads, activity, and session-related tables.
-4. Confirm authentication, email confirmation, and Google OAuth redirect settings.
-5. Connect trusted catalogue and article sources; validate publisher/content rights before enabling media playback.
-6. Test account isolation, reload persistence, mobile layout, and production logs.
-
-Do not run schema migrations against production until the current schema and migration history have been reviewed. The older product specification proposed `profiles`, `books`, and `articles` tables with selected categories/formats; the current Prisma schema also models `Bookmark`, `UserActivity`, `UserCache`, and related records. Confirm the live schema before assuming every proposed table or column exists.
+Remaining production checks:
+1. Create the private `bookhub-uploads` bucket and apply the per-user Storage policies.
+2. Enable leaked-password protection in Supabase Auth.
+3. Verify account isolation with two test accounts and confirm email/Google OAuth redirect settings.
+4. Connect trusted catalogue/article sources and validate publisher/content rights before enabling media playback.
+5. Complete end-to-end sign-in, preferences, bookmarks, community, messages, and history tests after the Vercel change is deployed.
 
 ## Deploying to Vercel
 
@@ -124,3 +144,24 @@ Prefer reviewing SQL changes and RLS policies in Supabase, then use `prisma db p
 ## Notes on sample content
 
 The sample catalogue, editorial copy, ratings, and CSS-generated covers are for interface demonstration. They are not claims about real publications, reviews, or publisher availability. Sponsored examples are explicitly labelled. Replace fixtures with verified records and licensed media providers before production launch.
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
+
+## Configuration status
+
+The committed `.env.example` is a template, not a working environment file. Copy it to `.env.local` and replace the example values with credentials from the correct Supabase project before enabling authentication or database access. Keep `.env.local` out of Git.
+
+Required values for the current Next.js application:
+
+- `NEXT_PUBLIC_SUPABASE_URL` — the Supabase project URL.
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY` — the project's publishable/anon key; never use the service-role key in browser code.
+- `DATABASE_URL` — server-only PostgreSQL connection string for the Prisma runtime.
+- `DIRECT_URL` — server-only direct PostgreSQL connection string for Prisma operations that require a direct connection.
+
+The HTML frontend under `Front-end/assets` is served and built with Vite. Its public Supabase configuration uses `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`; run `npm run legacy:dev` for local development or `npm run legacy:build` to create the static site in `dist/`. Both the HTML and Next.js applications use only the public anon/publishable key in browser code. Catalogue records, account preferences, bookmarks, and reading history use Supabase Data API tables with their existing row-level security policies; saved items and progress also remain available locally.
+
+Vite embeds its `VITE_` values at build time, so provide both variables in the static deployment's build environment. A build without them intentionally uses the sample catalogue and browser-local library only.
+
+A local fallback database URL in `prisma.config.ts` exists only to allow Prisma generation/validation without connecting to a real database. It is not a configured Supabase database connection.

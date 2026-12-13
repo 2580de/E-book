@@ -33,7 +33,7 @@ export default function SearchPage() {
     <main className="app-shell feature-page">
       <header className="topbar"><Link className="brand" href="/"><span className="brand-mark">b</span><span>bookhub<span className="brand-period">.</span></span></Link><nav className="desktop-nav"><Link className="nav-link" href="/">Discover</Link><Link className="nav-link" href="/categories">Categories</Link><Link className="nav-link" href="/news">News & articles</Link><Link className="nav-link" href="/library">My library</Link></nav></header>
       <section className="feature-content">
-        <span className="eyebrow"><i/> SEARCH THE CATALOGUE</span><h1>Find your next read.</h1><p className="feature-muted">Search titles, authors, formats, and topics. Results currently include the project's illustrative catalogue.</p>
+        <span className="eyebrow"><i/> SEARCH THE CATALOGUE</span><h1>Find your next read.</h1><p className="feature-muted">Search titles, authors, formats, and topics. Results currently include the project&apos;s illustrative catalogue.</p>
         <div className="feature-search-controls">
           <label className="feature-search"><span>⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search books, authors, topics…" aria-label="Search catalogue"/></label>
           <label className="feature-select"><span>FORMAT</span><select value={format} onChange={(event) => setFormat(event.target.value)}><option>All formats</option><option>Book</option><option>Audiobook</option><option>Video book</option><option>Article</option></select></label>

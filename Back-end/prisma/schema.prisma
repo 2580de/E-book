@@ -1,7 +1,7 @@
 generator client {
   provider = "prisma-client"
   output   = "../generated/prisma"
-  runtime  = "nodejs"
+  runtime  = "Nextjs"
   moduleFormat = "esm"
 }
 
@@ -17,7 +17,7 @@ model Profile {
   avatarUrl          String?  @map("avatar_url")
   selectedCategories String[] @default([]) @map("selected_categories")
   selectedFormats    String[] @default([]) @map("selected_formats")
-  createdAt          DateTime @default(dbgenerated("timezone('utc'::text, now())")) @map("created_at")
+  createdAt          DateTime @default(dbgenerated("timezone('utc'::text, now())")) @map("created_at") @db.Timestamptz(6)
   @@map("profiles")
 }
 
@@ -31,7 +31,7 @@ model Book {
   coverImageUrl  String?  @map("cover_image_url")
   contentUrl     String?  @map("content_url")
   publishedYear  Int?     @map("published_year")
-  createdAt      DateTime @default(dbgenerated("timezone('utc'::text, now())")) @map("created_at")
+  createdAt      DateTime @default(dbgenerated("timezone('utc'::text, now())")) @map("created_at") @db.Timestamptz(6)
   @@map("books")
 }
 
@@ -42,7 +42,7 @@ model Article {
   content   String
   category  String?
   imageUrl  String?  @map("image_url")
-  createdAt DateTime @default(dbgenerated("timezone('utc'::text, now())")) @map("created_at")
+  createdAt DateTime @default(dbgenerated("timezone('utc'::text, now())")) @map("created_at") @db.Timestamptz(6)
   @@map("articles")
 }
 
@@ -51,7 +51,7 @@ model Bookmark {
   userId    String   @map("user_id") @db.Uuid
   bookId    String?  @map("book_id") @db.Uuid
   articleId String?  @map("article_id") @db.Uuid
-  createdAt DateTime @default(dbgenerated("timezone('utc'::text, now())")) @map("created_at")
+  createdAt DateTime @default(dbgenerated("timezone('utc'::text, now())")) @map("created_at") @db.Timestamptz(6)
   @@index([userId])
   @@index([bookId])
   @@index([articleId])
@@ -63,11 +63,12 @@ model UserSession {
   userId        String?   @map("user_id") @db.Uuid
   sessionToken  String?   @unique @map("session_token")
   deviceLabel   String?   @map("device_label")
-  ipAddress     String?   @map("ip_address")
+  ipAddress     String?   @map("ip_address") @db.Inet
   cookieConsent Json      @default("{}") @map("cookie_consent")
-  createdAt     DateTime  @default(now()) @map("created_at")
-  lastSeenAt    DateTime  @default(now()) @map("last_seen_at")
-  expiresAt     DateTime? @map("expires_at")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastSeenAt    DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  expiresAt     DateTime? @map("expires_at") @db.Timestamptz(6)
+  @@index([userId])
   @@map("user_sessions")
 }
 
@@ -75,9 +76,10 @@ model UserCache {
   userId     String   @map("user_id") @db.Uuid
   cacheKey   String   @map("cache_key")
   cacheValue Json     @map("cache_value")
-  updatedAt  DateTime @default(now()) @map("updated_at")
-  expiresAt  DateTime @default(dbgenerated("(now() + interval '30 days')")) @map("expires_at")
+  updatedAt  DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  expiresAt  DateTime @default(dbgenerated("(now() + interval '30 days')")) @map("expires_at") @db.Timestamptz(6)
   @@id([userId, cacheKey])
+  @@index([expiresAt])
   @@map("user_cache")
 }
 
@@ -88,7 +90,9 @@ model UserActivity {
   targetType   String?  @map("target_type")
   targetId     String?  @map("target_id") @db.Uuid
   metadata     Json     @default("{}")
-  createdAt    DateTime @default(now()) @map("created_at")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([activityType])
   @@map("user_activity")
 }
 
@@ -96,7 +100,52 @@ model UserData {
   userId    String   @map("user_id") @db.Uuid
   dataKey   String   @map("data_key")
   dataValue Json     @default("{}")
-  updatedAt DateTime @default(now()) @map("updated_at")
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
   @@id([userId, dataKey])
   @@map("user_data")
+}
+
+model ProfileFollow {
+  followerId String   @map("follower_id") @db.Uuid
+  followedId String   @map("followed_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  @@id([followerId, followedId])
+  @@index([followedId, createdAt(sort: Desc)])
+  @@index([followerId, createdAt(sort: Desc)])
+  @@map("profile_follows")
+}
+
+model DirectMessage {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  senderId    String    @map("sender_id") @db.Uuid
+  recipientId String    @map("recipient_id") @db.Uuid
+  body        String
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  readAt      DateTime? @map("read_at") @db.Timestamptz(6)
+  @@index([senderId, recipientId, createdAt(sort: Desc)])
+  @@index([recipientId, senderId, createdAt(sort: Desc)])
+  @@map("direct_messages")
+}
+
+model ReadingHistory {
+  userId              String   @map("user_id") @db.Uuid
+  itemKey             String   @map("item_key")
+  title               String
+  author              String?
+  description         String?
+  contentUrl          String?  @map("content_url")
+  contentType         String   @default("Book") @map("content_type")
+  lastPositionSeconds Int      @default(0) @map("last_position_seconds")
+  lastOpenedAt        DateTime @default(now()) @map("last_opened_at") @db.Timestamptz(6)
+  @@id([userId, itemKey])
+  @@index([userId, lastOpenedAt(sort: Desc)])
+  @@map("reading_history")
+}
+
+model ProfilePreference {
+  userId             String   @id @map("user_id") @db.Uuid
+  selectedCategories String[] @default([]) @map("selected_categories")
+  selectedFormats    String[] @default([]) @map("selected_formats")
+  updatedAt          DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  @@map("profile_preferences")
 }
