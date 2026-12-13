@@ -73,7 +73,7 @@ The Next.js application currently uses the Supabase Data API directly from brows
 | Activity/cache/data | `user_activity`, `user_cache`, `user_data` | Owner-scoped RLS |
 | Session audit data | `user_sessions` | Server-only; no browser API grants |
 
-Production SQL changes are recorded under `Back-end/supabase/migrations/`. The live project has applied the preferences/indexes, community/history, backend repair, and profile-preferences privacy migrations. The legacy `public."E-book"` table is intentionally retained, but API privileges are revoked because its purpose is unknown.
+Production SQL changes are recorded under `Back-end/supabase/migrations/`. The live project has applied the preferences/indexes, community/history, backend repair, profile-preferences privacy, and profile-preferences Realtime migrations. The legacy `public."E-book"` table is intentionally retained, but API privileges are revoked because its purpose is unknown.
 
 ### Storage upload prerequisite
 
