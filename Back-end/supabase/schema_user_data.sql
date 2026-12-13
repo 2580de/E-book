@@ -1,109 +1,78 @@
--- ============================================================
--- Bookhub — user tracking, cache, activity & flexible data
--- Run after the core schema in README.md (profiles, books, articles)
--- ============================================================
+-- Bookhub user-owned data tables.
+-- Production deployments should apply the timestamped migrations in this directory.
+-- This idempotent bootstrap mirrors 20261213_bookhub_backend_repair.sql for local setup.
+-- Session tokens and IP addresses are server-only; do not expose user_sessions via the Data API.
 
--- ------------------------------------------------------------
--- 1. user_sessions
--- Tracks device/session info and cookie consent — NOT raw cookie
--- values (those stay in the browser). Useful for "logged in on
--- 3 devices", consent audit trail, and basic fraud/abuse checks.
--- ------------------------------------------------------------
-create table user_sessions (
-  id uuid default gen_random_uuid() primary key,
-  user_id uuid references auth.users on delete cascade,
-  session_token text unique,           -- opaque token stored in the browser cookie
-  device_label text,                   -- e.g. "Chrome on Mac", filled from user-agent
+create table if not exists public.user_sessions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references auth.users(id) on delete cascade,
+  session_token text unique,
+  device_label text,
   ip_address inet,
-  cookie_consent jsonb default '{}',   -- e.g. {"analytics": true, "marketing": false}
-  created_at timestamptz default now(),
-  last_seen_at timestamptz default now(),
+  cookie_consent jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  last_seen_at timestamptz not null default now(),
   expires_at timestamptz
 );
+create index if not exists idx_user_sessions_user on public.user_sessions(user_id);
+create index if not exists idx_user_sessions_token on public.user_sessions(session_token);
 
-create index idx_user_sessions_user on user_sessions(user_id);
-create index idx_user_sessions_token on user_sessions(session_token);
-
-
--- ------------------------------------------------------------
--- 2. user_cache
--- Generic key -> value cache per user. Self-expiring so it stays
--- small. Good for "last filters used", "in-progress search",
--- "resume playback position", etc.
--- ------------------------------------------------------------
-create table user_cache (
-  user_id uuid references auth.users on delete cascade,
+create table if not exists public.user_cache (
+  user_id uuid not null references auth.users(id) on delete cascade,
   cache_key text not null,
   cache_value jsonb not null,
-  updated_at timestamptz default now(),
-  expires_at timestamptz default (now() + interval '30 days'),
-  primary key (user_id, cache_key)
+  updated_at timestamptz not null default now(),
+  expires_at timestamptz not null default (now() + interval '30 days'),
+  primary key(user_id,cache_key)
 );
+create index if not exists idx_user_cache_expiry on public.user_cache(expires_at);
 
-create index idx_user_cache_expiry on user_cache(expires_at);
-
-
--- ------------------------------------------------------------
--- 3. user_activity
--- Append-only event log. One row per action. Powers "recently
--- viewed", recommendations, and basic usage analytics.
--- ------------------------------------------------------------
-create table user_activity (
+create table if not exists public.user_activity (
   id bigint generated always as identity primary key,
-  user_id uuid references auth.users on delete cascade,
-  activity_type text not null,          -- 'search' | 'view' | 'play' | 'save' | 'select_category' ...
-  target_type text,                     -- 'book' | 'article' | 'category' | null
-  target_id uuid,                       -- references books.id / articles.id when relevant
-  metadata jsonb default '{}',          -- e.g. {"query": "ferreira"} or {"progress_seconds": 340}
-  created_at timestamptz default now()
+  user_id uuid references auth.users(id) on delete cascade,
+  activity_type text not null,
+  target_type text,
+  target_id uuid,
+  metadata jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
 );
+create index if not exists idx_user_activity_user on public.user_activity(user_id,created_at desc);
+create index if not exists idx_user_activity_type on public.user_activity(activity_type);
 
-create index idx_user_activity_user on user_activity(user_id, created_at desc);
-create index idx_user_activity_type on user_activity(activity_type);
-
-
--- ------------------------------------------------------------
--- 4. user_data
--- Flexible per-user key/value bucket for anything not worth a
--- dedicated column yet (draft settings, feature flags, onboarding
--- state). Safe to read/write from the client via RLS below.
--- ------------------------------------------------------------
-create table user_data (
-  user_id uuid references auth.users on delete cascade,
+create table if not exists public.user_data (
+  user_id uuid not null references auth.users(id) on delete cascade,
   data_key text not null,
-  data_value jsonb not null,
-  updated_at timestamptz default now(),
-  primary key (user_id, data_key)
+  data_value jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now(),
+  primary key(user_id,data_key)
 );
 
+alter table public.user_sessions enable row level security;
+alter table public.user_cache enable row level security;
+alter table public.user_activity enable row level security;
+alter table public.user_data enable row level security;
 
--- ============================================================
--- Row Level Security — users can only touch their own rows
--- ============================================================
-alter table user_sessions enable row level security;
-alter table user_cache    enable row level security;
-alter table user_activity enable row level security;
-alter table user_data     enable row level security;
+drop policy if exists "own sessions" on public.user_sessions;
+create policy "own sessions" on public.user_sessions for all to authenticated
+  using((select auth.uid())=user_id) with check((select auth.uid())=user_id);
+drop policy if exists "own cache" on public.user_cache;
+create policy "own cache" on public.user_cache for all to authenticated
+  using((select auth.uid())=user_id) with check((select auth.uid())=user_id);
+drop policy if exists "own activity" on public.user_activity;
+create policy "own activity" on public.user_activity for select to authenticated
+  using((select auth.uid())=user_id);
+drop policy if exists "authenticated users append own activity" on public.user_activity;
+create policy "authenticated users append own activity" on public.user_activity for insert to authenticated
+  with check((select auth.uid())=user_id);
+drop policy if exists "own data" on public.user_data;
+create policy "own data" on public.user_data for all to authenticated
+  using((select auth.uid())=user_id) with check((select auth.uid())=user_id);
 
-create policy "own sessions" on user_sessions
-  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
-
-create policy "own cache" on user_cache
-  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
-
-create policy "own activity" on user_activity
-  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
-
-create policy "own data" on user_data
-  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
-
-
--- ============================================================
--- Housekeeping: auto-clear expired cache rows
--- Run manually, via a cron extension, or a Supabase scheduled
--- Edge Function — pick one, don't need both.
--- ============================================================
-create or replace function clean_expired_cache()
-returns void as $$
-  delete from user_cache where expires_at < now();
-$$ language sql;
+revoke all on table public.user_sessions from public,anon,authenticated;
+revoke all on table public.user_cache from public,anon,authenticated;
+grant select,insert,update,delete on table public.user_cache to authenticated;
+revoke all on table public.user_activity from public,anon,authenticated;
+grant select,insert on table public.user_activity to authenticated;
+revoke all on table public.user_data from public,anon,authenticated;
+grant select,insert,update,delete on table public.user_data to authenticated;
+grant usage,select on sequence public.user_activity_id_seq to authenticated;
