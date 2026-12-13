@@ -139,3 +139,11 @@ model ReadingHistory {
   @@index([userId, lastOpenedAt])
   @@map("reading_history")
 }
+
+model ProfilePreference {
+  userId             String   @id @map("user_id") @db.Uuid
+  selectedCategories String[] @default([]) @map("selected_categories")
+  selectedFormats    String[] @default([]) @map("selected_formats")
+  updatedAt          DateTime @default(now()) @map("updated_at")
+  @@map("profile_preferences")
+}
