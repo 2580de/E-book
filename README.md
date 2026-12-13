@@ -124,3 +124,22 @@ Prefer reviewing SQL changes and RLS policies in Supabase, then use `prisma db p
 ## Notes on sample content
 
 The sample catalogue, editorial copy, ratings, and CSS-generated covers are for interface demonstration. They are not claims about real publications, reviews, or publisher availability. Sponsored examples are explicitly labelled. Replace fixtures with verified records and licensed media providers before production launch.
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
+
+## Configuration status
+
+The committed `.env.example` is a template, not a working environment file. Copy it to `.env.local` and replace the example values with credentials from the correct Supabase project before enabling authentication or database access. Keep `.env.local` out of Git.
+
+Required values for the current Next.js application:
+
+- `NEXT_PUBLIC_SUPABASE_URL` — the Supabase project URL.
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY` — the project's publishable/anon key; never use the service-role key in browser code.
+- `DATABASE_URL` — server-only PostgreSQL connection string for the Prisma runtime.
+- `DIRECT_URL` — server-only direct PostgreSQL connection string for Prisma operations that require a direct connection.
+
+The separate legacy static frontend under `Front-end/assets` reads `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`; those names are not currently declared in the root `.env.example`, and the root `package.json` does not define a Vite workflow. Treat that static frontend as a separate/legacy build until its tooling and environment contract are deliberately consolidated.
+
+A local fallback database URL in `prisma.config.ts` exists only to allow Prisma generation/validation without connecting to a real database. It is not a configured Supabase database connection.
