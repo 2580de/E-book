@@ -66,10 +66,10 @@ export async function saveInterests(userId, categories, formats) {
 
 export async function searchLibrary(query, { limit = 30 } = {}) {
   if (!supabase || !query?.trim()) return [];
-  const term = query.trim().replaceAll(',', ' ');
+  const term = query.trim().replace(/[,%()]/g, ' ');
   const { data, error } = await supabase
     .from('books')
-    .select('id,title,author,category,format,cover_url,blurb')
+    .select('id,title,author,category,format,cover_image_url,description,published_year')
     .or(`title.ilike.%${term}%,author.ilike.%${term}%,category.ilike.%${term}%`)
     .limit(limit);
   if (error) throw error;
@@ -80,7 +80,7 @@ export async function getFeaturedBooks(limit = 8) {
   if (!supabase) return [];
   const { data, error } = await supabase
     .from('books')
-    .select('id,title,author,category,format,cover_url,blurb')
+    .select('id,title,author,category,format,cover_image_url,description,published_year')
     .order('title', { ascending: true })
     .limit(limit);
   if (error) throw error;

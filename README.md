@@ -54,7 +54,7 @@ next.config.ts
 - **Supabase PostgreSQL** is the source of truth for profiles, private profile preferences, catalogue records, bookmarks, follows, messages, reading history, user activity, cache, and user data.
 - **Prisma** is the server-side ORM for PostgreSQL; it is not a second database. Do not import database credentials or server Prisma code into browser components.
 - The included catalogue and editorial content are illustrative fixtures. Search, filters, detail views, category exploration, and saved-title interactions work against this sample data.
-- The `/library` saved-title interface still uses browser local storage. The `bookmarks` table is provisioned with owner-only RLS, but the current library UI has not yet been migrated to account-synced bookmarks. Reading history is account-synced through `reading_history` when signed in.
+- The Next.js `/library` saved-title interface uses browser local storage. The separate HTML frontend syncs bookmarks and reading history through the owner-scoped `bookmarks` and `reading_history` tables when signed in, while retaining local access.
 - The player routes only play media when a licensed audio/video URL is configured. Bookhub does not stream copyrighted full books, audio, or video without the relevant provider and rights.
 
 ## Backend schema and API map
@@ -66,7 +66,7 @@ The Next.js application uses the Supabase Data API directly from browser-safe cl
 | Public catalogue | `books`, `articles` | Read-only to anon/authenticated |
 | Public identity directory | `profiles`, `community_profiles` | Identity columns only; community view uses SECURITY INVOKER |
 | Onboarding preferences | `profile_preferences` | Authenticated owner only |
-| Saved-item data | `bookmarks` | Authenticated owner only; current UI still uses local storage |
+| Saved-item data | `bookmarks` | Authenticated owner only; HTML frontend syncs when signed in, Next.js library remains local |
 | Community follows | `profile_follows` | Follower/target visibility, follower writes |
 | Private messages | `direct_messages` | Sender/recipient only; recipient may update `read_at` |
 | Reading history | `reading_history` | Authenticated owner only |
@@ -160,6 +160,8 @@ Required values for the current Next.js application:
 - `DATABASE_URL` — server-only PostgreSQL connection string for the Prisma runtime.
 - `DIRECT_URL` — server-only direct PostgreSQL connection string for Prisma operations that require a direct connection.
 
-The separate legacy static frontend under `Front-end/assets` reads `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`; those names are not currently declared in the root `.env.example`, and the root `package.json` does not define a Vite workflow. Treat that static frontend as a separate/legacy build until its tooling and environment contract are deliberately consolidated.
+The HTML frontend under `Front-end/assets` is served and built with Vite. Its public Supabase configuration uses `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`; run `npm run legacy:dev` for local development or `npm run legacy:build` to create the static site in `dist/`. Both the HTML and Next.js applications use only the public anon/publishable key in browser code. Catalogue records, account preferences, bookmarks, and reading history use Supabase Data API tables with their existing row-level security policies; saved items and progress also remain available locally.
+
+Vite embeds its `VITE_` values at build time, so provide both variables in the static deployment's build environment. A build without them intentionally uses the sample catalogue and browser-local library only.
 
 A local fallback database URL in `prisma.config.ts` exists only to allow Prisma generation/validation without connecting to a real database. It is not a configured Supabase database connection.
