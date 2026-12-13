@@ -1,9 +1,15 @@
 import { defineConfig, globalIgnores } from "eslint/config";
-import nextVitals from "eslint-config-next/core-web-vitals.js";
-import nextTs from "eslint-config-next/typescript.js";
+import nextVitals from "eslint-config-next/core-web-vitals";
+import nextTs from "eslint-config-next/typescript";
 
 export default defineConfig([
-  nextVitals,
-  nextTs,
-  globalIgnores([".next/**", "dist/**", "node_modules/**", "Back-end/generated/**"]),
+  ...nextVitals,
+  ...nextTs,
+  globalIgnores([
+    ".next/**",
+    "dist/**",
+    "node_modules/**",
+    "Back-end/generated/**",
+    "supabase/functions/**",
+  ]),
 ]);
