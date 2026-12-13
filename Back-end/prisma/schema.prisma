@@ -63,7 +63,7 @@ model UserSession {
   userId        String?   @map("user_id") @db.Uuid
   sessionToken  String?   @unique @map("session_token")
   deviceLabel   String?   @map("device_label")
-  ipAddress     String?   @map("ip_address")
+  ipAddress     String?   @map("ip_address") @db.Inet
   cookieConsent Json      @default("{}") @map("cookie_consent")
   createdAt     DateTime  @default(now()) @map("created_at")
   lastSeenAt    DateTime  @default(now()) @map("last_seen_at")
@@ -89,6 +89,8 @@ model UserActivity {
   targetId     String?  @map("target_id") @db.Uuid
   metadata     Json     @default("{}")
   createdAt    DateTime @default(now()) @map("created_at")
+  @@index([userId, createdAt])
+  @@index([activityType])
   @@map("user_activity")
 }
 
@@ -99,4 +101,41 @@ model UserData {
   updatedAt DateTime @default(now()) @map("updated_at")
   @@id([userId, dataKey])
   @@map("user_data")
+}
+
+model ProfileFollow {
+  followerId String   @map("follower_id") @db.Uuid
+  followedId String   @map("followed_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at")
+  @@id([followerId, followedId])
+  @@index([followedId, createdAt])
+  @@index([followerId, createdAt])
+  @@map("profile_follows")
+}
+
+model DirectMessage {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  senderId    String    @map("sender_id") @db.Uuid
+  recipientId String    @map("recipient_id") @db.Uuid
+  body        String
+  createdAt   DateTime  @default(now()) @map("created_at")
+  readAt      DateTime? @map("read_at")
+  @@index([senderId, recipientId, createdAt])
+  @@index([recipientId, senderId, createdAt])
+  @@map("direct_messages")
+}
+
+model ReadingHistory {
+  userId              String   @map("user_id") @db.Uuid
+  itemKey             String   @map("item_key")
+  title               String
+  author              String?
+  description         String?
+  contentUrl          String?  @map("content_url")
+  contentType         String   @default("Book") @map("content_type")
+  lastPositionSeconds Int      @default(0) @map("last_position_seconds")
+  lastOpenedAt        DateTime @default(now()) @map("last_opened_at")
+  @@id([userId, itemKey])
+  @@index([userId, lastOpenedAt])
+  @@map("reading_history")
 }
