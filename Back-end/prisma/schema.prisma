@@ -68,6 +68,7 @@ model UserSession {
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   lastSeenAt    DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(6)
   expiresAt     DateTime? @map("expires_at") @db.Timestamptz(6)
+  @@index([userId])
   @@map("user_sessions")
 }
 
@@ -78,6 +79,7 @@ model UserCache {
   updatedAt  DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
   expiresAt  DateTime @default(dbgenerated("(now() + interval '30 days')")) @map("expires_at") @db.Timestamptz(6)
   @@id([userId, cacheKey])
+  @@index([expiresAt])
   @@map("user_cache")
 }
 
@@ -89,7 +91,7 @@ model UserActivity {
   targetId     String?  @map("target_id") @db.Uuid
   metadata     Json     @default("{}")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  @@index([userId, createdAt])
+  @@index([userId, createdAt(sort: Desc)])
   @@index([activityType])
   @@map("user_activity")
 }
@@ -108,8 +110,8 @@ model ProfileFollow {
   followedId String   @map("followed_id") @db.Uuid
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   @@id([followerId, followedId])
-  @@index([followedId, createdAt])
-  @@index([followerId, createdAt])
+  @@index([followedId, createdAt(sort: Desc)])
+  @@index([followerId, createdAt(sort: Desc)])
   @@map("profile_follows")
 }
 
@@ -120,8 +122,8 @@ model DirectMessage {
   body        String
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   readAt      DateTime? @map("read_at") @db.Timestamptz(6)
-  @@index([senderId, recipientId, createdAt])
-  @@index([recipientId, senderId, createdAt])
+  @@index([senderId, recipientId, createdAt(sort: Desc)])
+  @@index([recipientId, senderId, createdAt(sort: Desc)])
   @@map("direct_messages")
 }
 
@@ -136,7 +138,7 @@ model ReadingHistory {
   lastPositionSeconds Int      @default(0) @map("last_position_seconds")
   lastOpenedAt        DateTime @default(now()) @map("last_opened_at") @db.Timestamptz(6)
   @@id([userId, itemKey])
-  @@index([userId, lastOpenedAt])
+  @@index([userId, lastOpenedAt(sort: Desc)])
   @@map("reading_history")
 }
 
