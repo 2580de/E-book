@@ -1,12 +1,21 @@
-generator client {
-  provider = "prisma-client"
-  output   = "../generated/prisma"
-  runtime  = "nodejs"
-  moduleFormat = "esm"
+model User {
+  id    Int     @id @default(autoincrement())
+  email String  @unique
+  name  String?
+  posts Post[]
 }
 
 datasource db {
   provider = "postgresql"
+}
+
+model Post {
+  id        Int     @id @default(autoincrement())
+  title     String
+  content   String?
+  published Boolean @default(false)
+  author    User    @relation(fields: [authorId], references: [id])
+  authorId  Int
 }
 
 // Supabase Auth owns auth.users. This model maps only the public profile table.
