@@ -1,14 +1,12 @@
-import 'dotenv/config';
-import { defineConfig } from 'prisma/config';
+import { PrismaClient } from "../app/generated/prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
 
-export default defineConfig({
-  schema: 'Back-end/prisma/schema.prisma',
-  migrations: {
-    path: 'Back-end/prisma/migrations',
-  },
-  datasource: {
-    // Generation and validation do not connect to the database. A real URL is
-    // required only for database operations; this fallback is never a secret.
-    url: process.env.DIRECT_URL ?? process.env.DATABASE_URL ?? 'postgresql://postgres:postgres@localhost:5432/postgres',
-  },
-});
+const globalForPrisma = global as unknown as { prisma: PrismaClient };
+
+export const prisma =
+  globalForPrisma.prisma ??
+  new PrismaClient({
+    adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }),
+  });
+
+if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;;
