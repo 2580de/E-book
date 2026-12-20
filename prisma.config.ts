@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { defineConfig, env } from "prisma/config";
+import { defineConfig } from "prisma/config";
 
 export default defineConfig({
   schema: "Back-end/prisma/schema.prisma",
@@ -7,7 +7,8 @@ export default defineConfig({
     path: "Back-end/prisma/migrations",
   },
   datasource: {
-    // Prisma CLI uses the direct Supabase connection; app runtime uses pooled DATABASE_URL.
-    url: env("DIRECT_URL"),
+    // Generate can run during Vercel builds without database credentials.
+    // Database introspection/migrations should use DIRECT_URL when configured.
+    url: process.env.DIRECT_URL ?? process.env.DATABASE_URL ?? "postgresql://postgres:postgres@127.0.0.1:5432/bookhub",
   },
 });
