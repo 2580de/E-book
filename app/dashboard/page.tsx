@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { getSupabase } from "@/lib/supabase";
+import { getSupabase } from "../../lib/supabase";
 import styles from "./dashboard.module.css";
 
 type Book = {
@@ -21,12 +21,6 @@ type DashboardData = {
 };
 
 const DEFAULT_DATA: DashboardData = { annualGoal: 24, completedItemKeys: [], progressByItem: {} };
-const formatDuration = (seconds: number) => {
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  return hours ? `${hours}h ${minutes}m` : `${minutes}m`;
-};
-
 export default function DashboardPage() {
   const router = useRouter();
   const supabase = useMemo(() => getSupabase(), []);
@@ -36,6 +30,8 @@ export default function DashboardPage() {
   const [name, setName] = useState("Reader");
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [savedBooks, setSavedBooks] = useState<Book[]>([]);
+  const [savedCount, setSavedCount] = useState(0);
+  const [historyCount, setHistoryCount] = useState(0);
   const [recommendations, setRecommendations] = useState<Book[]>([]);
   const [dashboardData, setDashboardData] = useState<DashboardData>(DEFAULT_DATA);
   const [goalInput, setGoalInput] = useState("24");
@@ -72,8 +68,8 @@ export default function DashboardPage() {
     const userId = auth.user.id;
     const [profileResult, historyResult, bookmarkResult, bookResult, dataResult] = await Promise.all([
       supabase.from("profiles").select("full_name,username,avatar_url").eq("id", userId).maybeSingle(),
-      supabase.from("reading_history").select("item_key,title,author,content_type,last_position_seconds,last_opened_at").eq("user_id", userId).order("last_opened_at", { ascending: false }).limit(8),
-      supabase.from("bookmarks").select("id,book_id,books(id,title,author,category,format,description,cover_image_url)").eq("user_id", userId).not("book_id", "is", null).order("created_at", { ascending: false }).limit(8),
+      supabase.from("reading_history").select("item_key,title,author,content_type,last_position_seconds,last_opened_at", { count: "exact" }).eq("user_id", userId).order("last_opened_at", { ascending: false }).limit(8),
+      supabase.from("bookmarks").select("id,book_id,books(id,title,author,category,format,description,cover_image_url)", { count: "exact" }).eq("user_id", userId).not("book_id", "is", null).order("created_at", { ascending: false }).limit(8),
       supabase.from("books").select("id,title,author,category,format,description,cover_image_url").order("created_at", { ascending: false }).limit(6),
       supabase.from("user_data").select("data_value").eq("user_id", userId).eq("data_key", "dashboard_v1").maybeSingle(),
     ]);
@@ -84,8 +80,10 @@ export default function DashboardPage() {
     const profile = profileResult.data;
     setName(profile?.full_name || profile?.username || auth.user.user_metadata?.display_name || auth.user.email?.split("@")[0] || "Reader");
     setHistory((historyResult.data || []) as HistoryItem[]);
+    setHistoryCount(historyResult.count || 0);
     const mappedSaved = (bookmarkResult.data || []).map((row: any) => row.books).filter(Boolean) as Book[];
     setSavedBooks(mappedSaved);
+    setSavedCount(bookmarkResult.count || mappedSaved.length);
     setRecommendations(((bookResult.data || []) as Book[]).filter(book => !mappedSaved.some(saved => saved.id === book.id)).slice(0, 4));
 
     const stored = dataResult.data?.data_value as Partial<DashboardData> | null;
@@ -101,7 +99,6 @@ export default function DashboardPage() {
 
   useEffect(() => { void loadDashboard(); }, [loadDashboard]);
 
-  const totalTime = history.reduce((sum, item) => sum + (item.last_position_seconds || 0), 0);
   const completedCount = dashboardData.completedItemKeys.length;
   const goalPercent = Math.min(100, Math.round((completedCount / Math.max(1, dashboardData.annualGoal)) * 100));
   const currentBook = history.find(item => !dashboardData.completedItemKeys.includes(item.item_key));
@@ -187,8 +184,8 @@ export default function DashboardPage() {
 
         <section className={styles.stats}>
           <article><span>BOOKS COMPLETED</span><strong>{completedCount}</strong><small>Your completed reading list</small></article>
-          <article><span>RECORDED READING TIME</span><strong>{formatDuration(totalTime)}</strong><small>Based on your reading history</small></article>
-          <article><span>RECENTLY OPENED</span><strong>{history.length}</strong><small>Items in your recent history</small></article>
+          <article><span>SAVED TITLES</span><strong>{savedCount}</strong><small>Books in your personal library</small></article>
+          <article><span>READING TITLES</span><strong>{historyCount}</strong><small>Items in your reading history</small></article>
         </section>
 
         <div className={styles.columns}>
