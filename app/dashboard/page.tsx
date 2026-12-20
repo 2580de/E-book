@@ -153,6 +153,7 @@ export default function DashboardPage() {
       const { error: saveError } = await supabase.from("bookmarks").insert({ user_id: auth.user.id, book_id: book.id });
       if (saveError) throw saveError;
       setSavedBooks(current => [book, ...current]);
+      setSavedCount(current => current + 1);
       setRecommendations(current => current.filter(item => item.id !== book.id));
       setNotice("Book saved to your library.");
     } catch (e) { setError(e instanceof Error ? e.message : "Could not save this book."); }
