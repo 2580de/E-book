@@ -154,6 +154,7 @@ export default function Home() {
         <Link className="nav-link" href="/categories">Categories</Link>
         <Link className="nav-link" href="/news">Journal</Link>
         <Link className="nav-link" href="/library">My library</Link>
+        <Link className="nav-link" href="/dashboard">Dashboard</Link>
         <Link className="nav-link" href="/history">History</Link>
         <Link className="nav-link" href="/community">Community</Link>
       </nav>
