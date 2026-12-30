@@ -1,1 +1,6 @@
-{}
+import { getToken } from '@vercel/connect';
+
+getToken("supabase/e-book-tag", {
+  subject: { type: "user", id: "usr_123" },
+  scopes: ["database:read", "database:write", "projects:read"],
+});
